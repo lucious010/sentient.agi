@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Sentient — Sudoku</title>
+<style>
+  :root{
+    --bg:#0b0a0a;
+    --panel:#0f0d0d;
+    --text:#fff9f5;
+    --muted:#e6d6c8;
+    --accent:#ff7a18; /* orange */
+    --accent-2:#ffb37a;
+    --cell-bg:#1a120d;
+    --prefill-bg:#2a180f;
+    --hint-bg:#fff1e8;
+    --error-bg:#ffdee3;
+  }
+  body{font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:linear-gradient(180deg,var(--bg),#070606);color:var(--text)}
+  .container{width:560px;background:linear-gradient(180deg,var(--panel),#0b0806);padding:20px;border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,0.6);border:1px solid rgba(255,122,24,0.06)}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  h1{margin:0;font-size:20px;letter-spacing:1px;color:var(--accent);display:flex;align-items:center;gap:10px}
+  .logo{background:linear-gradient(90deg,var(--accent),var(--accent-2));width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:800;color:#2b0b00;box-shadow:0 4px 14px rgba(255,122,24,0.12)}
+  p.desc{margin:4px 0 0;font-size:12px;color:var(--muted)}
+  .controls{display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:10px}
+  .left{display:flex;gap:8px;align-items:center}
+  select, button{padding:9px 12px;border-radius:10px;border:none;background:transparent;color:var(--text);cursor:pointer;font-weight:700;outline:none}
+  select{background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.03)}
+  button.primary{background:linear-gradient(90deg,var(--accent),var(--accent-2));color:#281006;box-shadow:0 6px 18px rgba(255,122,24,0.12)}
+  button.ghost{background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.03)}
+  #board-wrap{position:relative;margin-top:16px;display:flex;justify-content:center}
+  #watermark{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:110px;opacity:0.04;color:var(--accent);pointer-events:none;user-select:none;font-weight:800}
+  #board{display:grid;grid-template-columns:repeat(9,1fr);gap:6px;padding:10px;background:linear-gradient(180deg,#0b0604,#130a05);border-radius:12px}
+  .cell{width:52px;height:52px;display:flex;align-items:center;justify-content:center;background:var(--cell-bg);border-radius:8px;font-size:20px;color:var(--text);user-select:none}
+  .cell input{width:100%;height:100%;background:transparent;border:none;color:inherit;font-size:20px;text-align:center;outline:none;border-radius:6px}
+  .cell.prefilled{background:var(--prefill-bg);color:var(--accent-2);font-weight:800;cursor:default;box-shadow:inset 0 -6px 14px rgba(0,0,0,0.45)}
+  .cell.block-right{border-right:3px solid rgba(255,122,24,0.06)}
+  .cell.block-bottom{border-bottom:3px solid rgba(255,122,24,0.06)}
+  .small{font-size:13px;color:var(--muted);margin-left:6px}
+  .actions{display:flex;gap:8px;align-items:center}
+  .hint{background:var(--hint-bg);color:#5a2c12;font-weight:800;border-radius:8px;padding:8px 10px}
+  .solve{background:#ff4d4d;color:#2b0606;font-weight:800;border-radius:8px;padding:8px 12px}
+  .check{background:#22c55e;color:#052009;font-weight:800;border-radius:8px;padding:8px 10px}
+  footer{margin-top:12px;color:var(--muted);font-size:12px;text-align:center}
+  @media (max-width:640px){ .container{width:94vw} .cell{width:44px;height:44px} #watermark{font-size:80px} }
+</style>
+</head>
+<body>
+<div class="container" role="main" aria-labelledby="title">
+  <header>
+    <div style="display:flex;flex-direction:column">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="logo">S</div>
+        <h1 id="title">SENTIENT — SUDOKU</h1>
+      </div>
+      <p class="desc">A Sentient-themed Sudoku — orange accents, secure gameplay. Built with a backtracking generator & solver.</p>
+    </div>
+    <div class="small">Click a cell and type 1–9. Empty = backspace.</div>
+  </header>
+
+  <div class="controls">
+    <div class="left">
+      <select id="difficulty">
+        <option value="36">Easy</option>
+        <option value="45">Medium</option>
+        <option value="54">Hard</option>
+      </select>
+      <button id="new" class="primary">New Puzzle</button>
+      <div class="small">Theme: <strong style="color:var(--accent)">&nbsp;Orange</strong></div>
+    </div>
+    <div class="actions">
+      <button id="hint" class="ghost hint">Hint</button>
+      <button id="check" class="ghost check">Check</button>
+      <button id="solve" class="primary solve">Solve</button>
+    </div>
+  </div>
+
+  <div id="board-wrap">
+    <div id="watermark">SENTIENT</div>
+    <div id="board" aria-label="Sudoku board"></div>
+  </div>
+
+  <footer>Saved locally in your browser. Need features? Ask for pencil-marks, timer, or a React port.</footer>
+</div>
+
+<script>
+function shuffle(arr){for(let i=arr.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}return arr}
+function valid(grid, r, c, v){
+  for(let i=0;i<9;i++){ if(grid[r][i]===v) return false; if(grid[i][c]===v) return false; }
+  let br=Math.floor(r/3)*3, bc=Math.floor(c/3)*3;
+  for(let i=0;i<3;i++) for(let j=0;j<3;j++) if(grid[br+i][bc+j]===v) return false;
+  return true;
+}
+function solveBacktrack(grid){
+  for(let r=0;r<9;r++) for(let c=0;c<9;c++){
+    if(grid[r][c]===0){
+      for(let v=1;v<=9;v++){
+        if(valid(grid,r,c,v)){
+          grid[r][c]=v;
+          if(solveBacktrack(grid)) return true;
+          grid[r][c]=0;
+        }
+      }
+      return false;
+    }
+  }
+  return true;
+}
+function copyGrid(g){return g.map(row=>row.slice())}
+function generateFull(){
+  let grid=Array.from({length:9},()=>Array(9).fill(0));
+  function fillCell(idx){
+    if(idx>=81) return true;
+    let r=Math.floor(idx/9),c=idx%9;
+    let nums=shuffle([1,2,3,4,5,6,7,8,9]);
+    for(let v of nums){
+      if(valid(grid,r,c,v)){
+        grid[r][c]=v;
+        if(fillCell(idx+1)) return true;
+        grid[r][c]=0;
+      }
+    }
+    return false;
+  }
+  fillCell(0);
+  return grid;
+}
+function removeCells(full, clues){
+  let grid=copyGrid(full),cells=[];
+  for(let r=0;r<9;r++) for(let c=0;c<9;c++) cells.push([r,c]);
+  shuffle(cells);
+  let toRemove=81-clues;
+  for(let k=0;k<cells.length&&toRemove>0;k++){
+    let[r,c]=cells[k];let backup=grid[r][c];grid[r][c]=0;
+    let gridCopy=copyGrid(grid);let solutions=0;
+    function solveCount(g){
+      for(let rr=0;rr<9;rr++) for(let cc=0;cc<9;cc++){
+        if(g[rr][cc]===0){
+          for(let val=1;val<=9;val++){
+            if(valid(g,rr,cc,val)){
+              g[rr][cc]=val;solveCount(g);g[rr][cc]=0;
+            }
+          }return;
+        }
+      }solutions++;if(solutions>1)return;
+    }
+    solveCount(gridCopy);
+    if(solutions===1){toRemove--;} else grid[r][c]=backup;
+  }
+  return grid;
+}
+const boardEl=document.getElementById('board');
+let solution=null,puzzle=null,currentGrid=null;
+function buildBoard(displayGrid){
+  boardEl.innerHTML='';
+  for(let r=0;r<9;r++) for(let c=0;c<9;c++){
+    const cell=document.createElement('div');
+    cell.className='cell';
+    if(c%3===2&&c!==8) cell.classList.add('block-right');
+    if(r%3===2&&r!==8) cell.classList.add('block-bottom');
+    const input=document.createElement('input');
+    input.type='text';input.maxLength=1;input.inputMode='numeric';
+    input.value=displayGrid[r][c]===0?'':displayGrid[r][c];
+    input.dataset.r=r;input.dataset.c=c;
+    if(displayGrid[r][c]!==0){input.readOnly=true;cell.classList.add('prefilled');}
+    input.addEventListener('input',onInput);
+    input.addEventListener('keydown',onKeyDown);
+    cell.appendChild(input);boardEl.appendChild(cell);
+  }
+  const firstEmpty=boardEl.querySelector('input:not([readonly])');if(firstEmpty) firstEmpty.focus();
+  updateStateFromUI();
+}
+function onKeyDown(e){
+  if(e.key==='Backspace'||e.key==='Delete'){e.target.value='';e.preventDefault();updateStateFromUI();return;}
+  if(!/^[1-9]$/.test(e.key)&&e.key.length===1){e.preventDefault();return;}
+}
+function onInput(e){
+  const v=e.target.value.trim();
+  if(v===''){updateStateFromUI();return;}
+  if(!/^[1-9]$/.test(v)){e.target.value='';return;}
+  updateStateFromUI();
+}
+function updateStateFromUI(){
+  let grid=Array.from({length:9},()=>Array(9).fill(0));
+  const inputs=boardEl.querySelectorAll('input');
+  inputs.forEach(inp=>{
+    const r=parseInt(inp.dataset.r),c=parseInt(inp.dataset.c);
+    const val=inp.value.trim()===''?0:parseInt(inp.value);
+    grid[r][c]=val;
+  });
+  currentGrid=grid;
+}
+function newPuzzle(){
+  const clues=parseInt(document.getElementById('difficulty').value,10);
+  boardEl.innerHTML='Generating...';
+  setTimeout(()=>{
+    const full=generateFull();const p=removeCells(full,clues);
+    puzzle=p;solution=copyGrid(full);buildBoard(puzzle);
+  },40);
+}
+document.getElementById('new').addEventListener('click',newPuzzle);
+document.getElementById('difficulty').addEventListener('change',newPuzzle);
+document.getElementById('solve').addEventListener('click',()=>{if(!solution)return;buildBoard(solution);});
+document.getElementById('hint').addEventListener('click',()=>{
+  for(let r=0;r<9;r++) for(let c=0;c<9;c++){
+    const inputs=boardEl.querySelectorAll('input');const idx=r*9+c;const inp=inputs[idx];
+    if(!inp.readOnly&&inp.value.trim()===''){inp.value=solution[r][c];updateStateFromUI();return;}
+  }
+  alert('No empty cells to hint.');
+});
+document.getElementById('check').addEventListener('click',()=>{
+  const inputs=boardEl.querySelectorAll('input');let ok=true;
+  inputs.forEach(inp=>{
+    const r=parseInt(inp.dataset.r),c=parseInt(inp.dataset.c);
+    const val=inp.value.trim()===''?0:parseInt(inp.value);
+    if(val!==0&&solution&&val!==solution[r][c]){inp.style.background='var(--error-bg)';ok=false;}
+    else{inp.style.background='';}
+  });
+  if(ok) alert('All correct (so far)!'); else alert('There are mistakes highlighted.');
+});
+newPuzzle();
+</script>
+</body>
+</html>
